@@ -113,6 +113,7 @@
   const info = (p) => [p.breed, age(p), p.sex].filter(Boolean).join(" · ");
   const tags = (p) => [].concat((p.dx || "").split(",").map((s) => s.trim()).filter((s) => s && s !== "없음"), p.allergy && p.allergy !== "없음" ? [p.allergy + " 알레르기"] : []);
   const CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+  const PAW = '<svg class="paw" viewBox="0 0 48 48" aria-hidden="true"><ellipse cx="24" cy="31" rx="9" ry="7.5"/><ellipse cx="12.5" cy="21" rx="4" ry="5"/><ellipse cx="35.5" cy="21" rx="4" ry="5"/><ellipse cx="19" cy="13" rx="3.8" ry="5"/><ellipse cx="29" cy="13" rx="3.8" ry="5"/></svg>';
   const bg = (p) => (p.photo ? ` style="background-image:url(${p.photo})"` : "");
   // 증명사진 칸: 누르면 사진 고르기
   const photoBox = (p, cls) => `<button type="button" class="photo ${cls || ""}${p.photo ? " has" : ""}" data-act="photo" data-pid="${p.id}" aria-label="${esc(p.name)} 사진 ${p.photo ? "바꾸기" : "넣기"}"${bg(p)}><span class="ph">${CAM}<span>사진 넣기</span></span><span class="chg">바꾸기</span></button>`;
@@ -477,13 +478,8 @@
   }
   async function shareSummaryImage() {
     toast("이미지를 만드는 중이에요");
-    const blob = await summaryImage(); if (!blob) { toast("이미지를 만들지 못했어요"); return; }
-    const name = P().name + "-진료기록-" + iso(now()) + ".png", file = new File([blob], name, { type: "image/png" });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: P().name + " 진료 참고 기록" }); return; } catch (e) { if (e && e.name === "AbortError") return; }
-    }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    toast("이미지를 저장했어요");
+    const blob = await summaryImage();
+    shareBlob(blob, P().name + "-진료기록-" + iso(now()) + ".png", P().name + " 진료 참고 기록");
   }
 
   // ---------- 맡길 때 안내서 (펫시터·호텔·가족에게 보내는 한 장) ----------
@@ -510,11 +506,11 @@
     if (p.allergy && p.allergy !== "없음") basics.push(["알레르기", p.allergy]);
     const food = [], fl = (p.foods || []).join(", "), bt = usualTime(p, "breakfast"), dt = usualTime(p, "dinner");
     if (fl) food.push(["사료", fl]);
-    if (bt || dt) food.push(["평소 밥 시간", [bt && "아침 " + bt, dt && "저녁 " + dt].filter(Boolean).join(" · ") + "쯤"]);
+    if ((bt || dt) && !s.food) food.push(["평소 밥 시간", [bt && "아침 " + bt, dt && "저녁 " + dt].filter(Boolean).join(" · ") + "쯤"]);
     if ((p.snacks || []).length) food.push(["간식", p.snacks.join(", ")]);
     if (s.food) food.push(["밥 주는 법", s.food]);
     const med = []; if (p.meds) med.push(["먹는 약", p.meds]); if (s.meds) med.push(["먹이는 법", s.meds]);
-    const daily = checks(p).map((c) => c[1]);
+    const daily = checks(p).map((c) => (c[0] === "resp" ? "잘 때 숨 쉬는 횟수 세기 (30초 동안 센 수를 메모해 주세요)" : c[1]));
     const clinic = []; if (p.clinic || p.cphone) clinic.push(["다니는 병원", [p.clinic, p.cphone].filter(Boolean).join(" ")]); if (p.chours) clinic.push(["진료 시간", p.chours]);
     const contact = []; if (s.owner) contact.push(["보호자", s.owner]); if (s.emer) contact.push(["연락이 안 되면", s.emer]);
     const more = []; if (s.walk) more.push(["산책·배변", s.walk]); if (s.habit) more.push(["성격·습관", s.habit]); if (s.etc) more.push(["그 밖에", s.etc]);
@@ -574,8 +570,17 @@
     y += 72; const out = document.createElement("canvas"); out.width = W; out.height = y; out.getContext("2d").drawImage(cv, 0, 0);
     return new Promise((res) => out.toBlob((bl) => res(bl), "image/png"));
   }
+  // 인스타·카톡 안 브라우저는 파일 저장이 안 되는 경우가 많아, 그림을 띄워 길게 눌러 저장하게 함
+  function showImageToSave(blob) {
+    const url = URL.createObjectURL(blob), ov = document.createElement("div"); ov.className = "overlay"; document.body.appendChild(ov);
+    ov.innerHTML = `<div class="ovin"><div class="idtop" style="border:0;padding:0 0 8px"><span>그림을 길게 눌러 저장하세요</span><button class="iconbtn" data-ov="close" type="button">닫기</button></div>
+      <img src="${url}" alt="저장할 그림" style="display:block;width:100%;max-height:62vh;object-fit:contain;border:1px solid var(--line);border-radius:6px;background:#fff">
+      <div class="note">${esc(INAPP_NAME)} 안에서는 바로 저장이 안 될 수 있어요. 그림을 길게 눌러 '사진에 저장'이나 '이미지 저장'을 고르세요. 안 되면 사파리·크롬에서 열어 주세요.</div></div>`;
+    ov.addEventListener("click", (e) => { if (e.target === ov || e.target.closest("[data-ov=close]")) { ov.remove(); URL.revokeObjectURL(url); } });
+  }
   async function shareBlob(blob, name, title, mime) {
     if (!blob) { toast("이미지를 만들지 못했어요"); return; }
+    if (INAPP) { showImageToSave(blob); return; }
     const file = new File([blob], name, { type: mime || "image/png" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
@@ -643,6 +648,8 @@
   function vMemory() {
     const p = P(), list = memOf(p), td = memToday(p), dw = daysWith(p), up = annivs(p, 60);
     const ph = (m) => (m && m.ph ? ` data-mimg="${m.id}"` : bg(p));
+    // 사진이 없는 카드: 빈 칸 대신 발자국 그림
+    const noph = (m) => (!(m && m.ph) && !p.photo ? " noph" : ""), paw = (m) => (noph(m) ? PAW : "");
     const editing = !td || memEdit, draftPh = memDraft && memDraft.pid === p.id ? memDraft.ph : null;
     const compose = editing ? `<form class="form card memnew" id="memform">
         <div class="mn-hd"><b>오늘의 한 장</b><span>${ymd(now())}${dw ? " · " + comma(dw) + "일째" : ""}</span></div>
@@ -651,10 +658,10 @@
         <div class="r"><button class="btn" type="submit">${td ? "고친 내용 저장" : "카드 남기기"}</button>${td ? '<button class="btn ghost" type="button" data-act="mem-cancel">취소</button>' : ""}</div></form>`
       : `<div class="card memdone"><span>오늘 카드를 남겼어요</span><button class="linkbtn" data-act="mem-edit" type="button">고치기</button></div>`;
     const open = memOpen && list.find((m) => m.id === memOpen);
-    const big = open ? `<div class="memprev" id="memopen"><div class="mp-img"${ph(open)}></div><b>${esc(p.name)}</b><em>${esc(memHead(p, open.day))}</em>${open.text ? `<i>${esc(open.text)}</i>` : ""}<small>${ymd(fromIso(open.day))} · 오래곁에</small></div>
+    const big = open ? `<div class="memprev" id="memopen"><div class="mp-img${noph(open)}"${ph(open)}>${paw(open)}</div><b>${esc(p.name)}</b><em>${esc(memHead(p, open.day))}</em>${open.text ? `<i>${esc(open.text)}</i>` : ""}<small>${ymd(fromIso(open.day))} · 오래곁에</small></div>
       <div class="lock"><button class="btn" data-act="mem-image" data-mid="${open.id}" type="button">카드 저장·공유</button><button class="btn ghost" data-act="mem-close" type="button">닫기</button></div>
       <div class="r" style="margin-top:6px;text-align:right">${memDel === open.id ? `<button class="linkbtn danger" data-act="mem-del-ok" data-mid="${open.id}" type="button">정말 지울까요? 한 번 더 누르면 지워져요</button>` : `<button class="linkbtn" data-act="mem-del" data-mid="${open.id}" type="button">이 카드 지우기</button>`}</div>` : "";
-    const grid = list.length ? `<div class="memgrid">${list.map((m) => `<button type="button" class="mc${m.id === memOpen ? " on" : ""}" data-mopen="${m.id}"><span class="mc-img"${ph(m)}></span><b>${md(fromIso(m.day))}${m.day === todayIso() ? " 오늘" : ""}</b><span class="mc-t">${esc(m.text || memHead(p, m.day))}</span></button>`).join("")}</div>`
+    const grid = list.length ? `<div class="memgrid">${list.map((m) => `<button type="button" class="mc${m.id === memOpen ? " on" : ""}" data-mopen="${m.id}"><span class="mc-img${noph(m)}"${ph(m)}>${paw(m)}</span><b>${md(fromIso(m.day))}${m.day === todayIso() ? " 오늘" : ""}</b><span class="mc-t">${esc(m.text || memHead(p, m.day))}</span></button>`).join("")}</div>`
       : '<div class="empty" style="padding:18px 0">아직 카드가 없어요. 오늘의 한 장부터 남겨 보세요.</div>';
     return `<section><h2><span><span class="en">MEMORY</span>${esc(p.name)} 추억 카드</span><span class="pill">${list.length}장</span></h2>
     <div class="note" style="margin:0 0 8px">하루에 한 장, 사진과 한마디를 남기면 카드가 쌓여요. 카드를 누르면 크게 보고 인스타 스토리 크기로 저장할 수 있어요.</div>
@@ -672,18 +679,28 @@
     const font = (sz, wt) => (x.font = `${wt || 400} ${sz}px ${F}`);
     x.fillStyle = C.bg; x.fillRect(0, 0, W, H);
     // 카드 바탕 (인스타 스토리 위아래 글자 영역을 피해 가운데에)
-    const cw = W - 144, pw0 = cw - 80, ch = 40 + Math.round(pw0 * 10 / 16) + 120 + 100 + (msg ? 90 + 58 : 0) + 230, cx = 72, cy = Math.max(200, Math.round((H - 260 - ch) / 2)); x.fillStyle = C.card; x.fillRect(cx, cy, cw, ch); x.strokeStyle = C.rule; x.lineWidth = 2; x.strokeRect(cx, cy, cw, ch);
+    // 한마디: 띄어쓰기 단위로, 긴 단어는 글자 단위로 줄바꿈 (최대 3줄, 넘치면 끝에 …)
+    font(40); const mw = W - 144 - 80 - 40, mlines = [];
+    if (msg) { let line = ""; for (const word of String(msg).split(/(\s+)/)) { if (!word) continue;
+        if (x.measureText(line + word).width <= mw) { line += word; continue; }
+        if (line.trim()) { mlines.push(line.trim()); line = ""; } if (!word.trim()) continue;
+        for (const c of word) { if (x.measureText(line + c).width > mw && line) { mlines.push(line); line = ""; } line += c; } }
+      if (line.trim()) mlines.push(line.trim());
+      if (mlines.length > 3) { mlines.length = 3; let l = mlines[2]; while (l && x.measureText(l + "…").width > mw) l = l.slice(0, -1); mlines[2] = l + "…"; } }
+    const ml = mlines.length;
+    const cw = W - 144, pw0 = cw - 80, ch = 40 + Math.round(pw0 * 10 / 16) + 120 + 100 + (ml ? 90 + ml * 58 : 0) + 230, cx = 72, cy = Math.max(200, Math.round((H - 260 - ch) / 2)); x.fillStyle = C.card; x.fillRect(cx, cy, cw, ch); x.strokeStyle = C.rule; x.lineWidth = 2; x.strokeRect(cx, cy, cw, ch);
     const px = cx + 40, py = cy + 40, pw = cw - 80, ph = Math.round(pw * 10 / 16);
     let drawn = false;
     if (photo || p.photo) { const img = new Image(); img.src = photo || p.photo; try { await img.decode(); } catch (_) {}
       if (img.naturalWidth) { const r = Math.max(pw / img.naturalWidth, ph / img.naturalHeight), sw = pw / r, sh = ph / r; x.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, px, py, pw, ph); drawn = true; } }
-    if (!drawn) { x.fillStyle = "#D9CDBA"; x.fillRect(px, py, pw, ph); font(200, 700); x.fillStyle = C.card; x.textAlign = "center"; x.fillText(String(p.name || "").slice(0, 1), W / 2, py + ph / 2 + 70); x.textAlign = "left"; }
+    if (!drawn) { // 사진이 없으면 연한 초록 바탕에 발자국 (앱 화면과 같게)
+      const g = x.createLinearGradient(px, py, px + pw, py + ph); g.addColorStop(0, "#E9EEE3"); g.addColorStop(1, "#D8E0CF"); x.fillStyle = g; x.fillRect(px, py, pw, ph);
+      const k = 4.2, ox = W / 2 - 24 * k, oy = py + ph / 2 - 22 * k; x.fillStyle = "rgba(255,255,255,.9)";
+      [[24, 31, 9, 7.5], [12.5, 21, 4, 5], [35.5, 21, 4, 5], [19, 13, 3.8, 5], [29, 13, 3.8, 5]].forEach(([ex, ey, rx, ry]) => { x.beginPath(); x.ellipse(ox + ex * k, oy + ey * k, rx * k, ry * k, 0, 0, 7); x.fill(); }); }
     let y = py + ph + 120; x.textAlign = "center";
     font(92, 700); x.fillStyle = C.ink; x.fillText(p.name, W / 2, y, pw);
     y += 100; font(64, 700); x.fillStyle = C.accent; x.fillText(head, W / 2, y, pw);
-    if (msg) { y += 90; font(40); x.fillStyle = C.ink; const words = String(msg).split(" "); let line = "", lines = [];
-      for (const w of words) { if (x.measureText(line + w).width > pw - 40 && line) { lines.push(line.trim()); line = ""; } line += w + " "; } lines.push(line.trim());
-      lines.slice(0, 2).forEach((ln, i) => x.fillText(ln, W / 2, y + i * 58)); y += (Math.min(lines.length, 2) - 1) * 58; }
+    if (ml) { y += 90; font(40); x.fillStyle = C.ink; mlines.forEach((ln, i) => x.fillText(ln, W / 2, y + i * 58)); y += (ml - 1) * 58; }
     font(30); x.fillStyle = C.muted; x.fillText(ymd(dayT || now()), W / 2, cy + ch - 60);
     x.fillStyle = C.accent; x.fillRect(W / 2 - 30, cy + ch - 130, 60, 4);
     // 맨 아래 앱 이름
