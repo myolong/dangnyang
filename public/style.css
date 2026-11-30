@@ -465,3 +465,8 @@ a.btn{display:inline-block;text-decoration:none;text-align:center}
 .memset summary{cursor:pointer;color:var(--ink2)}
 .linkbtn.danger{color:var(--red)}
 .memprev{aspect-ratio:auto;padding:18px 16px 14px;margin-top:12px;background:var(--surface)}
+/* 사진 없는 추억 카드: 발자국 그림 */
+.mc-img.noph,.mp-img.noph{display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#E9EEE3,#D8E0CF)}
+.memgrid .mc:nth-child(3n+2) .noph{background:linear-gradient(135deg,#F3E7D6,#E6D3B8)}
+.memgrid .mc:nth-child(3n) .noph{background:linear-gradient(135deg,#F1E4E0,#E3CDC6)}
+.noph .paw{width:26%;max-width:72px;fill:#fff;opacity:.85}
