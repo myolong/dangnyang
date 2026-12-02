@@ -33,7 +33,7 @@
     if (st.view === "account") return vAccount();
     return vList();
   }
-  const meta = (p) => `<span>${esc(p.nick)}</span>${p.pet ? `<span>${esc(p.pet)}</span>` : ""}<span>${ago(p.created)}</span>`;
+  const meta = (p) => `<span>${esc(p.nick)}</span>${p.pet ? `<span>${esc(p.pet)}</span>` : ""}<span>${ago(p.created)}${p.edited ? " · 수정됨" : ""}</span>`;
   function vList() {
     const chips = [["", "전체"]].concat(Object.entries(CATS)).map(([k, t]) => `<button type="button" data-cm="cat" data-cmk="${k}" aria-pressed="${st.cat === k}">${t}</button>`).join("");
     const list = !st.loaded ? (st.err ? offline() : `<div class="note">불러오는 중…</div>`) : st.posts.length ? st.posts.map((p) => `<button type="button" class="cmpost" data-cm="open" data-cmid="${p.id}">
@@ -48,7 +48,7 @@
       <div class="cmlist">${list}</div></section>`;
   }
   function actions(kind, x) {
-    if (x.mine) return st.confirm === "del" + kind + x.id ? `<button class="linkbtn danger" type="button" data-cm="del" data-cmk="${kind}" data-cmid="${x.id}">한 번 더 누르면 지워져요</button>` : `<button class="linkbtn" type="button" data-cm="ask" data-cmk="del${kind}${x.id}">지우기</button>`;
+    if (x.mine) return (kind === "post" ? `<button class="linkbtn" type="button" data-cm="edit">수정</button>` : "") + (st.confirm === "del" + kind + x.id ? `<button class="linkbtn danger" type="button" data-cm="del" data-cmk="${kind}" data-cmid="${x.id}">한 번 더 누르면 지워져요</button>` : `<button class="linkbtn" type="button" data-cm="ask" data-cmk="del${kind}${x.id}">지우기</button>`);
     return `<button class="linkbtn" type="button" data-cm="report" data-cmk="${kind}" data-cmid="${x.id}">신고</button>` +
       (st.confirm === "block" + x.uid ? `<button class="linkbtn danger" type="button" data-cm="block" data-cmu="${x.uid}" data-cmk="${esc(x.nick)}">한 번 더 누르면 ${esc(x.nick)}님 글이 안 보여요</button>` : `<button class="linkbtn" type="button" data-cm="ask" data-cmk="block${x.uid}">차단</button>`);
   }
@@ -69,14 +69,15 @@
         : `<button class="btn ghost" type="button" data-cm="join" style="width:100%">댓글을 달려면 이야기방에 들어오세요</button>`}</section>`;
   }
   function vWrite() {
-    const d = st.draft || {}, pets = ctx.pets();
-    return `<section class="cm"><button class="linkbtn" type="button" data-cm="list">← 목록</button><h2 style="margin-top:8px"><span>이야기 쓰기</span></h2>
+    const d = st.draft || {}, pets = ctx.pets(), ed = !!st.editId;
+    if (d.pet && !pets.includes(d.pet)) pets.unshift(d.pet);
+    return `<section class="cm"><button class="linkbtn" type="button" data-cm="${ed ? "back" : "list"}">← ${ed ? "글로 돌아가기" : "목록"}</button><h2 style="margin-top:8px"><span>${ed ? "이야기 고치기" : "이야기 쓰기"}</span></h2>
       <form class="form card" id="cm-write"><label>주제<select id="cm-cat">${Object.entries(CATS).map(([k, t]) => `<option value="${k}" ${(d.cat || st.cat || "worry") === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <label>제목<input id="cm-title" maxlength="60" autocomplete="off" value="${esc(d.title || "")}" placeholder="예: 밤마다 우는 아이, 어떻게 하세요?"></label>
         <label>내용<textarea id="cm-body" rows="8" maxlength="3000" placeholder="편하게 적어 주세요">${esc(d.body || "")}</textarea></label>
         ${pets.length ? `<label>어떤 아이 이야기인가요? (선택)<select id="cm-pet"><option value="">밝히지 않기</option>${pets.map((t) => `<option ${d.pet === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>` : ""}
         <div class="note" style="margin:0">전화번호·주소처럼 나를 알 수 있는 정보는 적지 마세요. 아이 건강에 대한 판단은 꼭 다니는 동물병원 수의사와 상의해 주세요.</div>
-        <div class="r"><button class="btn" type="submit">올리기</button></div></form></section>`;
+        <div class="r"><button class="btn" type="submit">${ed ? "고친 내용 저장" : "올리기"}</button></div></form></section>`;
   }
   function vJoin() {
     return `<section class="cm"><button class="linkbtn" type="button" data-cm="list">← 목록</button><h2 style="margin-top:8px"><span>이야기방에 들어가기</span></h2>
@@ -127,8 +128,10 @@
         case "cat": st.cat = k || ""; st.mine = false; st.loaded = false; draw(); return loadList();
         case "more": return loadList(true);
         case "open": return openPost(id);
-        case "list": st.view = "list"; st.post = null; draw(); scrollTo(0, 0); return loadList();
-        case "write": if (needMe("write")) go("write"); return;
+        case "list": st.view = "list"; st.post = null; if (st.editId) { st.editId = null; st.draft = null; } draw(); scrollTo(0, 0); return loadList();
+        case "write": if (needMe("write")) { if (st.editId) { st.editId = null; st.draft = null; } go("write"); } return;
+        case "edit": { const p = st.post; st.editId = p.id; st.draft = { cat: p.cat, title: p.title, body: p.body, pet: p.pet || "" }; go("write"); return; }
+        case "back": { const id = st.editId; st.editId = null; st.draft = null; return openPost(id); }
         case "join": return go("join");
         case "account": go("account"); return loadMe();
         case "mine": st.mine = true; st.cat = ""; st.view = "list"; st.loaded = false; draw(); return loadList();
@@ -159,6 +162,7 @@
       if (f.id === "cm-write") {
         st.draft = { cat: v("cm-cat"), title: v("cm-title"), body: v("cm-body"), pet: v("cm-pet") };
         if (!st.draft.title) { toast("제목을 적어 주세요"); return; } if (st.draft.body.length < 2) { toast("내용을 적어 주세요"); return; }
+        if (st.editId) { const id = st.editId; await api("posts/" + id + "/edit", st.draft); st.editId = null; st.draft = null; toast("글을 고쳤어요"); loadList(); return openPost(id); }
         const j = await api("posts", st.draft); st.draft = null; toast("이야기를 올렸어요"); st.cat = ""; st.mine = false; loadList(); return openPost(j.id);
       }
       if (f.id === "cm-comment") { const body = v("cm-ctext"); if (!body) { toast("댓글을 적어 주세요"); return; } await api("posts/" + st.post.id + "/comments", { body }); toast("댓글을 달았어요"); return reloadPost(); }

@@ -40,6 +40,8 @@ export class Community extends DurableObject {
     let salt = this.q1("SELECT v FROM meta WHERE k = 'salt'");
     if (!salt) { const v = newToken(); this.sql.exec("INSERT INTO meta (k, v) VALUES ('salt', ?)", v); salt = { v }; }
     this.salt = salt.v;
+    // 글 수정 시각 칸 (처음 만든 저장소에는 없으므로 한 번만 추가)
+    if (!this.q("PRAGMA table_info(posts)").some((c) => c.name === "edited")) this.sql.exec("ALTER TABLE posts ADD COLUMN edited INTEGER");
   }
   q(sql, ...a) { return this.sql.exec(sql, ...a).toArray(); }
   q1(sql, ...a) { return this.q(sql, ...a)[0] || null; }
@@ -80,6 +82,7 @@ export class Community extends DurableObject {
       case "GET posts": return this.list(this.me(tokHash), query);
       case "POST posts": return this.write(this.me(tokHash, "write"), body);
       case "GET posts/:id": return this.read(this.me(tokHash), id);
+      case "POST posts/:id/edit": return this.edit(this.me(tokHash, "write"), id, body);
       case "POST posts/:id/del": { const u = this.me(tokHash, true); const p = this.q1("SELECT uid FROM posts WHERE id = ?", id); if (!p || p.uid !== u.id) throw new Err(403, "내 글만 지울 수 있어요"); this.delPost(id); return { ok: true }; }
       case "POST posts/:id/comments": return this.comment(this.me(tokHash, "write"), id, body);
       case "POST posts/:id/like": return this.like(this.me(tokHash, "write"), id);
@@ -122,7 +125,7 @@ export class Community extends DurableObject {
     if (CATS[query.cat]) { where += " AND p.cat = ?"; args.push(query.cat); }
     if (query.mine && u) { where += " AND p.uid = ?"; args.push(u.id); }
     if (+query.before > 0) { where += " AND p.id < ?"; args.push(+query.before); }
-    const rows = this.q(`SELECT p.id, p.uid, p.cat, p.title, substr(p.body, 1, 120) AS ex, p.pet, p.created, p.hidden, w.nick,
+    const rows = this.q(`SELECT p.id, p.uid, p.cat, p.title, substr(p.body, 1, 120) AS ex, p.pet, p.created, p.edited, p.hidden, w.nick,
         (SELECT COUNT(*) FROM comments c JOIN users cw ON cw.id = c.uid WHERE c.pid = p.id AND c.hidden = 0 AND cw.banned = 0) AS ncom,
         (SELECT COUNT(*) FROM likes l WHERE l.pid = p.id) AS nlike
       FROM posts p JOIN users w ON w.id = p.uid WHERE ${where} ORDER BY p.id DESC LIMIT 21`, ...args);
@@ -132,13 +135,26 @@ export class Community extends DurableObject {
   pub(r, u) { const o = Object.assign({}, r, { mine: !!(u && r.uid === u.id) }); if (!o.mine) delete o.hidden; return o; }
   read(u, id) {
     const v = this.visible(u);
-    const p = this.q1(`SELECT p.id, p.uid, p.cat, p.title, p.body, p.pet, p.created, p.hidden, w.nick, (SELECT COUNT(*) FROM likes l WHERE l.pid = p.id) AS nlike
+    const p = this.q1(`SELECT p.id, p.uid, p.cat, p.title, p.body, p.pet, p.created, p.edited, p.hidden, w.nick, (SELECT COUNT(*) FROM likes l WHERE l.pid = p.id) AS nlike
       FROM posts p JOIN users w ON w.id = p.uid WHERE p.id = ? AND ${v.where}`, id, ...v.args);
     if (!p) throw new Err(404, "지워졌거나 볼 수 없는 글이에요");
     const cv = v.where.replace(/p\./g, "c.");
     const comments = this.q(`SELECT c.id, c.uid, c.body, c.created, c.hidden, w.nick FROM comments c JOIN users w ON w.id = c.uid WHERE c.pid = ? AND ${cv} ORDER BY c.id`, id, ...v.args).map((r) => this.pub(r, u));
     const liked = !!(u && this.q1("SELECT 1 AS x FROM likes WHERE pid = ? AND uid = ?", id, u.id));
     return { post: Object.assign(this.pub(p, u), { liked }), comments, cats: CATS };
+  }
+  fields(body) {
+    const cat = CATS[body.cat] ? body.cat : "worry", title = clean(body.title, 60).replace(/\s+/g, " "), text = clean(body.body, 3000), pet = clean(body.pet, 30).replace(/\s+/g, " ");
+    if (!title) throw new Err(400, "제목을 적어 주세요");
+    if (text.length < 2) throw new Err(400, "내용을 적어 주세요");
+    return { cat, title, text, pet };
+  }
+  edit(u, id, body) {
+    const p = this.q1("SELECT uid FROM posts WHERE id = ?", id);
+    if (!p || p.uid !== u.id) throw new Err(403, "내 글만 고칠 수 있어요");
+    const f = this.fields(body);
+    this.sql.exec("UPDATE posts SET cat = ?, title = ?, body = ?, pet = ?, edited = ? WHERE id = ?", f.cat, f.title, f.text, f.pet, Date.now(), id);
+    return { ok: true, id };
   }
   write(u, body) {
     const cat = CATS[body.cat] ? body.cat : "worry", title = clean(body.title, 60).replace(/\s+/g, " "), text = clean(body.body, 3000), pet = clean(body.pet, 30).replace(/\s+/g, " ");
