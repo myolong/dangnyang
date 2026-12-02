@@ -1,4 +1,4 @@
-// Cloudflare Workers 배포 설정: 빌드 결과(dist/)를 정적 사이트로 올리고, /api/hit·/stats 는 집계용 워커가 받음
+// Cloudflare Workers 배포 설정: 빌드 결과(dist/)를 정적 사이트로 올리고, /api/*·/stats·/admin 은 워커가 받음 (집계, 이야기방)
 {
   "name": "dangnyang",
   "main": "src/worker.js",
@@ -7,8 +7,10 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/stats"]
+    "run_worker_first": ["/api/*", "/stats", "/admin"]
   },
-  "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "Counter" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter"] }]
+  "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "Counter" }, { "name": "COMMUNITY", "class_name": "Community" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter"] }, { "tag": "v2", "new_sqlite_classes": ["Community"] }],
+  // 이야기방 관리자 열쇠의 SHA-256 (열쇠 자체는 저장소에 두지 않음)
+  "vars": { "ADMIN_KEY_HASH": "b7f07c4b7226895946c21d028f22f9208fcb3369cbec524daa4cc7dca3a63424" }
 }

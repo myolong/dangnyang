@@ -1,4 +1,4 @@
-// 오래곁에 1차 버전: 로그인 없이 이 기기(localStorage)에 저장. 가족 공유는 다음 단계에서 서버 저장으로 추가.
+// 오래곁에: 돌봄 기록은 로그인 없이 이 기기(localStorage)에 저장. 이야기방(게시판)만 서버에 저장(community.js).
 (function () {
   "use strict";
   const DAY = 864e5;
@@ -193,6 +193,7 @@
     <p>약, 밥, 물, 잠잘 때 호흡수를 한 번 눌러 기록하고, 동물병원에서는 최근 변화를 한 장으로 보여 주세요. 심장병·신부전처럼 돌봄 중인 질병을 고르면 그에 맞는 기록 칸이 생겨요. 강아지와 고양이를 함께 등록할 수 있어요.</p>
     <div class="tryit"><button class="btn ghost" data-act="demo" type="button">예시로 먼저 둘러보기</button><span class="note" style="margin:0">예시 아이 3마리의 기록을 볼 수 있어요. 언제든 지우고 내 아이를 등록할 수 있어요.</span></div>
     ${IOS ? installCard(true) : ""}
+    <div class="tryit"><button class="btn ghost" data-tab="community" type="button">보호자 이야기방 둘러보기</button><span class="note" style="margin:0">같은 마음으로 아이를 돌보는 분들의 이야기를 볼 수 있어요.</span></div>
     <h2 class="regh">내 아이 등록하기</h2>
     ${petForm()}
     <p class="note" style="margin-top:14px">기록은 이 휴대폰에만 저장돼요. 가족과 함께 쓰는 기능은 곧 추가돼요.</p></div>`;
@@ -754,6 +755,7 @@
     <section><h2><span><span class="en">INSTALL</span>앱 설치</span></h2>${(STANDALONE || INAPP) ? installCard(false, true) : `<div class="card">${installCard(false, true)}</div>`}</section>
     <section><h2><span><span class="en">FEEDBACK</span>의견 보내기</span><span class="pill">베타</span></h2><div class="card"><div class="note" style="margin:0 0 10px">불편한 점, 있었으면 하는 기록 칸, 틀린 글자 무엇이든 알려 주세요. 베타 기간에 받은 의견으로 앱을 고쳐요.</div>
       <div class="r" style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="https://ig.me/m/oraegyeote" target="_blank" rel="noopener">인스타 DM 보내기</a><a class="btn ghost" href="https://www.instagram.com/oraegyeote/" target="_blank" rel="noopener">@oraegyeote 보기</a></div></div></section>
+    <section><h2><span><span class="en">POLICY</span>약관·정책</span></h2><div class="card" style="display:flex;gap:14px;flex-wrap:wrap;font-size:14px"><a href="/terms" target="_blank">이용약관</a><a href="/privacy" target="_blank">개인정보처리방침</a><a href="/account-delete" target="_blank">이야기방 탈퇴 안내</a></div></section>
     <section><button class="btn ghost danger" data-act="wipe" type="button">${S.confirmWipe ? "정말 지울까요? 한 번 더 누르면 모두 지워져요" : "모든 기록 지우기"}</button></section>`;
   }
 
@@ -822,15 +824,25 @@
     const has = S.pets.length > 0;
     if (has && !S.pets.some((p) => p.id === S.cur)) S.cur = S.pets[0].id;
     $("#banner").innerHTML = inappBar() + (S.demo ? `<div class="demo"><span>예시 데이터를 보고 있어요.</span><button data-act="clear-demo" type="button">지우고 내 아이 등록하기</button></div>` : "");
-    $("#tabs").hidden = !has;
+    $("#tabs").hidden = !has && tab !== "community";
+    if (!has && tab === "community") { $("#pets").innerHTML = ""; $("#pethead").innerHTML = ""; $("#pethead").hidden = true; document.querySelectorAll("nav.tabs button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false")); mountCommunity(); return; }
     if (!has) { $("#pets").innerHTML = ""; $("#pethead").innerHTML = ""; $("#pethead").hidden = true; $("#view").innerHTML = vWelcome(); return; }
     $("#pets").innerHTML = S.pets.map((p) => `<button data-pet="${p.id}" aria-pressed="${p.id === S.cur && !(tab === "settings" && editing)}" type="button">${mini(p)}${esc(p.name)}</button>`).join("") + `<button class="add" data-act="add-pet" type="button">+ 아이 추가</button>`;
     const p = P();
-    $("#pethead").innerHTML = tab === "settings" ? "" : tab === "today" ? idCard(p) : `<div class="minihead">${mini(p)}<div><b>${esc(p.name)}</b><small>${esc(info(p))}</small></div></div>`;
-    $("#pethead").hidden = tab === "settings";
+    $("#pethead").innerHTML = tab === "settings" || tab === "community" ? "" : tab === "today" ? idCard(p) : `<div class="minihead">${mini(p)}<div><b>${esc(p.name)}</b><small>${esc(info(p))}</small></div></div>`;
+    $("#pethead").hidden = tab === "settings" || tab === "community";
     document.querySelectorAll("nav.tabs button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"));
+    $("#pets").hidden = tab === "community";
+    if (tab === "community") { mountCommunity(); return; }
     $("#view").innerHTML = { today: vToday, weight: vWeight, schedule: vSchedule, summary: vShare, settings: vSettings }[tab]();
     hydrateMem();
+  }
+
+  // 이야기방(보호자 게시판)은 community.js가 그림. 글에 붙일 아이 소개만 넘겨줌 (기록은 보내지 않음)
+  function mountCommunity() {
+    const v = $("#view");
+    if (!window.OraeCommunity) { v.innerHTML = '<div class="card note">이야기방을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</div>'; return; }
+    window.OraeCommunity.mount(v, { pets: () => S.pets.map((q) => [q.name, q.breed, age(q)].filter(Boolean).join(" · ")) });
   }
 
   // ---------- 동작 ----------

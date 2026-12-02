@@ -1,5 +1,7 @@
 // 오래곁에 방문·설치 집계 (개인정보 없음: 브라우저가 만든 무작위 번호만 받음, IP·기기정보 저장 안 함)
 import { DurableObject } from "cloudflare:workers";
+import { handleCommunity, adminPage } from "./community.js";
+export { Community } from "./community.js";
 
 const kst = (t = Date.now()) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
 
@@ -48,6 +50,8 @@ async function handle(req, env) {
       } catch {}
       return new Response(null, { status: 204 });
     }
+    if (url.pathname.startsWith("/api/c/") || url.pathname.startsWith("/api/admin/")) return handleCommunity(req, env, url);
+    if (url.pathname === "/admin") return new Response(adminPage, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
     if (url.pathname === "/stats") {
       return new Response(page(await stub.stats()), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     }
