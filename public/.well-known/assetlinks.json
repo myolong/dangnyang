@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.oraegyeote.app",
+      "sha256_cert_fingerprints": [
+        "66:51:42:39:5E:6B:60:51:73:75:18:25:97:32:82:66:27:6A:F5:B4:2D:8E:ED:41:3D:0D:E4:04:EB:BF:EF:CB",
+        "84:67:25:EB:74:91:FC:E9:2C:EF:37:E0:BE:11:83:7F:5C:FC:35:B6:40:5B:04:1A:D1:CB:16:D4:A6:30:E6:1E"
+      ]
+    }
+  }
+]
